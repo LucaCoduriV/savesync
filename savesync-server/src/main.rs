@@ -1,4 +1,4 @@
-use std::{net::ToSocketAddrs, path::PathBuf, pin::Pin, result::Result};
+use std::{net::ToSocketAddrs, pin::Pin, result::Result};
 
 mod data;
 mod domain;
@@ -19,7 +19,11 @@ const BASE_PATH: &str = "./target/test_folder";
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let server = SaveSyncServer {};
     Server::builder()
-        .add_service(savesync_common::data::savesync::save_sync_server::SaveSyncServer::new(server))
+        .add_service(savesync_common::data::savesync::save_sync_server::SaveSyncServer::new(server)
+                         .max_encoding_message_size(1024 * 1024 * 100) // 100 MB
+                         .max_decoding_message_size(1024 * 1024 * 100) // 100 MB 
+                         // todo: split file instead of increasing message size limit
+        )
         .serve("[::1]:50051".to_socket_addrs().unwrap().next().unwrap())
         .await
         .unwrap();
