@@ -1,0 +1,19 @@
+[package]
+name = "savesync-server"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+tonic = { workspace = true }
+tonic-prost = { workspace = true }
+prost = { workspace = true }
+tokio = { workspace = true }
+savesync-common = { path = "../savesync-common" }
+tokio-stream = { workspace = true }
+anyhow = { workspace = true }
+directories = { workspace = true }
+
+[build-dependencies]
+tonic-prost-build = { workspace = true }
