@@ -1,11 +1,22 @@
-use std::{net::ToSocketAddrs, path::PathBuf, pin::Pin, result::Result};
+use std::{net::ToSocketAddrs, path::PathBuf, pin::Pin, result::Result, sync::OnceLock};
 
 mod data;
 mod domain;
 
+use chrono::{DateTime, Utc};
 use savesync_common::data::savesync::{
     save_sync_server::SaveSync, DownloadChunkDto, DownloadRequestDto, UploadChunkDto,
     UploadResponseDto,
+};
+use serde::{Deserialize, Serialize};
+use surrealdb::{
+    engine::{
+        any::{connect, Any},
+        local::{Db, RocksDb},
+        remote::ws::Ws,
+    },
+    opt::auth::Root,
+    Surreal,
 };
 use tokio::sync::mpsc;
 use tokio_stream::{wrappers::ReceiverStream, Stream, StreamExt};
@@ -15,8 +26,53 @@ use crate::{data::repository::FileRepository, domain::usecase::create_file::crea
 
 const BASE_PATH: &str = "./target/test_folder";
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Profile {
+    pub id: String,
+    pub name: String,
+    pub updated_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Version {
+    pub id: String,
+    pub timestamp: DateTime<Utc>,
+    pub total_size: u64,
+}
+
+// Response struct that matches the query result
+#[derive(Debug, Deserialize)]
+struct ProfileWithVersions {
+    #[serde(flatten)]
+    profile: Profile,
+    versions: Vec<Version>,
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let db = Surreal::new::<Ws>("127.0.0.1:8000").await?;
+    db.signin(Root {
+        username: "root",
+        password: "root",
+    })
+    .await?;
+    db.use_ns("test").use_db("savesync").await?;
+
+    let results: Vec<ProfileWithVersions> = db
+        .query(
+            r#"
+                    SELECT
+                        *,
+                        ->has_version->version.*
+                        AS versions
+                    FROM profile
+                "#,
+        )
+        .await?
+        .take(0)?;
+
+    println!("{:?}", results);
+
     let server = SaveSyncServer {};
     Server::builder()
         .add_service(savesync_common::data::savesync::save_sync_server::SaveSyncServer::new(server))
