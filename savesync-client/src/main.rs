@@ -1,4 +1,5 @@
-mod parser;
+mod file_system;
+mod cli;
 
 use std::path::PathBuf;
 use savesync_common::{
@@ -6,13 +7,14 @@ use savesync_common::{
 };
 use tokio_stream::StreamExt;
 use clap::Parser;
+use crate::file_system::{read_file_bytes, scan_directory};
 
 #[tokio::main]
 async fn main() {
-    let args = Args::parse();
+    let args = cli::Args::parse();
     let mut files: Vec<PathBuf> = Vec::new();
     for path in args.path {
-        files.append(&mut parser::scan_directory(PathBuf::from(path)));
+        files.append(&mut scan_directory(PathBuf::from(path)).unwrap());
     }
 
     let mut client = SaveSyncClient::connect("http://[::1]:50051").await.unwrap()
@@ -26,18 +28,11 @@ async fn main() {
         UploadChunkEntity {
             profile_id: "mdr".to_string(),
             file_path: filename.clone(),
-            data: parser::get_file_content(filename),
+            data: read_file_bytes(filename).unwrap(),
             is_last: file_index == files.len() - 1,
         }
         .into()
     });
 
     client.upload_files(stream).await.unwrap();
-}
-
-#[derive(Parser, Debug)]
-#[command(version, about, long_about = None)]
-struct Args {
-    #[arg(short, long)]
-    path: Vec<String>,
 }
